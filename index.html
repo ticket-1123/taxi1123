@@ -1,0 +1,467 @@
+﻿<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>計程車跳表</title>
+    <style>
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            background-color: #222; color: #fff; display: flex; 
+            justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 20px 0;
+        }
+        .container { 
+            background: #111; padding: 25px; border-radius: 20px; 
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8); width: 360px; text-align: center; border: 3px solid #333; 
+            position: relative;
+        }
+        .hidden { display: none !important; }
+        h2 { margin-top: 0; color: #f5f5f5; font-size: 1.5em; }
+        
+        input { width: 90%; padding: 12px; margin-bottom: 15px; border-radius: 8px; border: 1px solid #555; background: #222; color: #fff; font-size: 1em; box-sizing: border-box; }
+        
+        .btn-group { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+        .btn-row { display: flex; gap: 10px; }
+        .btn-row button { flex: 1; padding: 12px; font-size: 1em; }
+        
+        button { 
+            padding: 15px; font-size: 1.1em; border: none; border-radius: 10px; 
+            cursor: pointer; font-weight: bold; transition: all 0.2s; 
+        }
+        button:active:not(:disabled) { transform: scale(0.96); }
+        button:disabled { opacity: 0.3; cursor: not-allowed; }
+        
+        .btn-primary { background-color: #007aff; color: white; }
+        .btn-success { background-color: #28a745; color: white; }
+        .btn-danger { background-color: #dc3545; color: white; }
+        .btn-secondary { background-color: #6c757d; color: white; }
+        .btn-warning { background-color: #ffc107; color: black; }
+        .btn-info { background-color: #17a2b8; color: white; }
+        .btn-purple { background-color: #6f42c1; color: white; }
+
+        .btn-logout {
+            position: absolute; top: 15px; right: 15px; background: #dc3545;
+            color: white; border: none; padding: 8px 12px; border-radius: 6px;
+            font-size: 0.9em; cursor: pointer;
+        }
+
+        /* 儀表板專屬樣式 */
+        .dashboard-stats {
+            background: #28a745; color: #fff; padding: 15px; border-radius: 10px;
+            font-size: 1.2em; font-weight: bold; margin-bottom: 20px;
+        }
+        .history-list {
+            text-align: left; max-height: 200px; overflow-y: auto; background: #222;
+            padding: 10px; border-radius: 8px; margin-bottom: 20px; font-size: 0.9em;
+        }
+        .history-item { border-bottom: 1px solid #444; padding: 8px 0; display: flex; justify-content: space-between; }
+
+        .fare-display { 
+            font-size: 4.5em; color: #ff3b30; font-family: 'Courier New', monospace; 
+            margin: 15px 0; font-weight: bold; background: #050505; border-radius: 10px; padding: 10px; 
+        }
+        .info-board { 
+            display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; 
+            color: #32d74b; font-family: 'Courier New', monospace; font-size: 1em; 
+            background: #050505; padding: 15px; border-radius: 8px; text-align: left;
+        }
+        .status-badge { margin: 10px 0; padding: 8px; border-radius: 8px; font-weight: bold; background-color: #444; }
+    </style>
+</head>
+<body>
+
+<div id="auth-view" class="container">
+    <h2>🚕 計程車跳表系統</h2>
+    <input type="text" id="account" placeholder="自訂帳號 (如: driver01)">
+    <input type="password" id="password" placeholder="密碼">
+    <div class="btn-group">
+        <button id="btn-login" class="btn-primary">登入</button>
+        <button id="btn-register" class="btn-success">註冊新帳號</button>
+        <button id="btn-guest" class="btn-secondary">無帳號直接使用</button>
+        <button class="btn-info" onclick="predictFare()">自動跳表 (預估車資)</button>
+    </div>
+    <div id="auth-message" style="color: #ff3b30; margin-top: 15px;"></div>
+</div>
+
+<div id="dashboard-view" class="container hidden">
+    <button id="btn-logout" class="btn-logout">登出</button>
+    <h2>司機儀表板</h2>
+    <div class="dashboard-stats">
+        本週累積營收<br>
+        $<span id="weekly-revenue">0</span>
+    </div>
+    
+    <h3 style="text-align: left; font-size: 1em; border-bottom: 2px solid #555; padding-bottom: 5px;">本週乘車紀錄</h3>
+    <div id="history-container" class="history-list">
+        載入中...
+    </div>
+
+    <div class="btn-group">
+        <button id="btn-open-meter" class="btn-primary">開啟跳表機</button>
+        <button class="btn-info" onclick="predictFare()">自動跳表 (預估車資)</button>
+    </div>
+</div>
+
+<div id="meter-view" class="container hidden">
+    <button id="btn-close-meter" class="btn-logout hidden">返回儀表板</button>
+    <button id="btn-guest-leave" class="btn-logout hidden">結束無帳號</button>
+
+    <h2>🚕 計程車跳表</h2>
+    <div class="status-badge" id="status-display">目前狀態：請按開始</div>
+    <div class="status-badge" id="mode-display" style="background-color: #0dcaf0; color: #000;">路段模式：一般道路</div>
+    
+    <div class="fare-display">$<span id="fare">70</span></div>
+    
+    <div class="info-board">
+        <div>里程: <span id="distance">0.000</span> km</div>
+        <div>停等: <span id="time">0</span> 秒</div>
+        <div style="grid-column: span 2; color: #0dcaf0;">
+            時速: <span id="speed">0.0</span> km/h
+            <span id="surcharge-display" style="float: right; color: #ffc107;">附加費: $0</span>
+        </div>
+    </div>
+
+    <div class="btn-group" id="pre-trip-controls">
+        <button class="btn-success" id="btn-start">上車，開始計費</button>
+    </div>
+
+    <div class="btn-group hidden" id="in-trip-controls" style="border-top: 2px dashed #555; padding-top: 15px; margin-top: 10px;">
+        <div class="btn-row">
+            <button class="btn-warning" id="btn-pause" onclick="togglePause()">暫停跳表</button>
+            <button class="btn-warning hidden" id="btn-resume" onclick="togglePause()">繼續跳表</button>
+        </div>
+        <div class="btn-row">
+            <button class="btn-secondary" id="btn-normal-mode" onclick="setMode('NORMAL')" disabled>一般道路</button>
+            <button class="btn-purple" id="btn-highway-mode" onclick="setMode('HIGHWAY')">高速公路</button>
+        </div>
+        <button class="btn-info" onclick="addSurcharge()">手動加值</button>
+        <button class="btn-danger" id="btn-stop" style="margin-top: 10px;">下車，結帳明細</button>
+    </div>
+    
+    <div style="font-size: 0.8em; color: #888; margin-top: 10px;" id="gps-log">準備就緒...</div>
+</div>
+
+<script type="module">
+    // ⚠️ 匯入所需的 Firebase 模組 (包含 query, getDocs 用來抓取資料)
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
+    import { getFirestore, collection, doc, setDoc, getDoc, addDoc, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+  apiKey: "AIzaSyDdf1JR1xBoiiYxH65zdqCv5tJ1tSazJpo",
+  authDomain: "taxi-8f266.firebaseapp.com",
+  projectId: "taxi-8f266",
+  storageBucket: "taxi-8f266.firebasestorage.app",
+  messagingSenderId: "447143190955",
+  appId: "1:447143190955:web:992b6d406cafb06ef3f2ee",
+  measurementId: "G-WGS8ML7MG9"
+};
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    // ==========================================
+    // 螢幕喚醒鎖定 API (Wake Lock)
+    // ==========================================
+    let wakeLock = null;
+    async function requestWakeLock() {
+        try {
+            if ('wakeLock' in navigator) { wakeLock = await navigator.wakeLock.request('screen'); }
+        } catch (err) { console.error('螢幕喚醒失敗:', err.message); }
+    }
+    document.addEventListener('visibilitychange', async () => {
+        if (wakeLock !== null && document.visibilityState === 'visible') { await requestWakeLock(); }
+    });
+
+    // ==========================================
+    // 視圖切換與登入系統邏輯
+    // ==========================================
+    let currentUserAccount = null;
+    let isGuestMode = false;
+
+    const authView = document.getElementById('auth-view');
+    const dashboardView = document.getElementById('dashboard-view');
+    const meterView = document.getElementById('meter-view');
+    const msgBox = document.getElementById('auth-message');
+
+    function showView(view) {
+        authView.classList.add('hidden');
+        dashboardView.classList.add('hidden');
+        meterView.classList.add('hidden');
+        view.classList.remove('hidden');
+    }
+
+    // 註冊邏輯
+    document.getElementById('btn-register').addEventListener('click', async () => {
+        const account = document.getElementById('account').value.trim();
+        const password = document.getElementById('password').value.trim();
+        if (!account || !password) return msgBox.innerText = "請輸入帳號與密碼！";
+        try {
+            msgBox.innerText = "註冊中...";
+            const driverRef = doc(db, "drivers", account);
+            const driverSnap = await getDoc(driverRef);
+            if (driverSnap.exists()) {
+                msgBox.innerText = "這個帳號已經被註冊過囉！";
+            } else {
+                await setDoc(driverRef, { password: password, createdAt: Date.now() });
+                msgBox.innerText = "註冊成功！請點擊登入。";
+            }
+        } catch (error) { msgBox.innerText = "註冊失敗：" + error.message; }
+    });
+
+    // 登入邏輯
+    document.getElementById('btn-login').addEventListener('click', async () => {
+        const account = document.getElementById('account').value.trim();
+        const password = document.getElementById('password').value.trim();
+        if (!account || !password) return msgBox.innerText = "請輸入帳號與密碼！";
+        try {
+            msgBox.innerText = "登入中...";
+            const driverRef = doc(db, "drivers", account);
+            const driverSnap = await getDoc(driverRef);
+            if (driverSnap.exists() && driverSnap.data().password === password) {
+                currentUserAccount = account; isGuestMode = false;
+                document.getElementById('account').value = ""; document.getElementById('password').value = ""; msgBox.innerText = "";
+                loadDashboardData(); // 登入成功後，立刻抓取資料
+                showView(dashboardView);
+            } else {
+                msgBox.innerText = "帳號或密碼錯誤！";
+            }
+        } catch (error) { msgBox.innerText = "登入失敗：" + error.message; }
+    });
+
+    // 登出與無帳號邏輯
+    document.getElementById('btn-logout').addEventListener('click', () => { currentUserAccount = null; showView(authView); });
+    document.getElementById('btn-guest').addEventListener('click', () => {
+        isGuestMode = true; currentUserAccount = null;
+        document.getElementById('btn-close-meter').classList.add('hidden');
+        document.getElementById('btn-guest-leave').classList.remove('hidden');
+        showView(meterView);
+    });
+
+    // 儀表板切換跳表機
+    document.getElementById('btn-open-meter').addEventListener('click', () => {
+        document.getElementById('btn-close-meter').classList.remove('hidden');
+        document.getElementById('btn-guest-leave').classList.add('hidden');
+        showView(meterView);
+    });
+    document.getElementById('btn-close-meter').addEventListener('click', () => showView(dashboardView));
+    document.getElementById('btn-guest-leave').addEventListener('click', () => showView(authView));
+
+
+    // ==========================================
+    // 📊 讀取儀表板歷史紀錄與本週營收 (關鍵修復部分)
+    // ==========================================
+    async function loadDashboardData() {
+        if (!currentUserAccount) return;
+        const listContainer = document.getElementById('history-container');
+        listContainer.innerHTML = "讀取資料中...";
+        
+        try {
+            // 從 trips 表尋找屬於這個帳號的所有資料
+            const q = query(collection(db, "trips"), where("account", "==", currentUserAccount));
+            const querySnapshot = await getDocs(q);
+            
+            let trips = [];
+            querySnapshot.forEach((doc) => trips.push(doc.data()));
+            trips.sort((a, b) => b.timestamp - a.timestamp); // 依時間新到舊排序
+
+            let weeklyTotal = 0;
+            const oneWeekAgo = Date.now() - (7 * 24 * 60 * 60 * 1000); // 取得 7 天前的時間戳
+
+            listContainer.innerHTML = "";
+            let hasRecentData = false;
+
+            trips.forEach(trip => {
+                // 只計算並顯示「最近 7 天」內的資料
+                if (trip.timestamp > oneWeekAgo) {
+                    hasRecentData = true;
+                    weeklyTotal += trip.fare; // 累加本週營收
+                    
+                    const dateObj = new Date(trip.timestamp);
+                    const dateString = `${dateObj.getMonth()+1}/${dateObj.getDate()} ${dateObj.getHours()}:${String(dateObj.getMinutes()).padStart(2, '0')}`;
+                    
+                    listContainer.innerHTML += `
+                        <div class="history-item">
+                            <span>${dateString}</span>
+                            <span>${trip.distance.toFixed(1)}km</span>
+                            <span style="color:#32d74b; font-weight:bold;">$${trip.fare}</span>
+                        </div>
+                    `;
+                }
+            });
+
+            if (!hasRecentData) { listContainer.innerHTML = "本週尚無乘車紀錄"; }
+            document.getElementById('weekly-revenue').innerText = weeklyTotal;
+
+        } catch (error) {
+            console.error("讀取紀錄失敗:", error);
+            listContainer.innerHTML = "讀取失敗，請確認資料庫權限是否開啟。";
+        }
+    }
+
+    // ==========================================
+    // 跳表機核心變數與控制 (進階功能全保留)
+    // ==========================================
+    const BASE_FARE = 70;                 
+    const BASE_DISTANCE = 1.5;            
+    const WAIT_LIMIT_SEC = 180;           
+    const WAIT_PRICE = 5;                 
+    const NORMAL_PRICE = 5;               
+    const HIGHWAY_PRICE = 7;              
+
+    let currentMode = 'NORMAL';           
+    let isPaused = false;                 
+    let totalDistance = 0.0, totalWaitTime = 0, currentSpeed = 0.0;
+    let freeDistanceLeft = BASE_DISTANCE, distBuffer = 0.0, waitBuffer = 0;                   
+    let extraFare = 0, manualSurcharge = 0;              
+    let isTracking = false, watchId = null, timerId = null;
+    let lastLat = null, lastLon = null;
+
+    window.setMode = function(mode) {
+        currentMode = mode;
+        if(mode === 'NORMAL') {
+            document.getElementById('btn-normal-mode').disabled = true; document.getElementById('btn-highway-mode').disabled = false;
+            document.getElementById('mode-display').innerText = "路段模式：一般道路 (每250m 5元)";
+            document.getElementById('mode-display').style.backgroundColor = "#0dcaf0"; document.getElementById('mode-display').style.color = "#000";
+        } else {
+            document.getElementById('btn-normal-mode').disabled = false; document.getElementById('btn-highway-mode').disabled = true;
+            document.getElementById('mode-display').innerText = "路段模式：高速公路 (每250m 7元)";
+            document.getElementById('mode-display').style.backgroundColor = "#6f42c1"; document.getElementById('mode-display').style.color = "white";
+        }
+    };
+
+    window.togglePause = function() {
+        isPaused = !isPaused;
+        if(isPaused) {
+            document.getElementById('btn-pause').classList.add('hidden'); document.getElementById('btn-resume').classList.remove('hidden');
+            document.getElementById('status-display').innerText = "狀態：暫停跳表！";
+            document.getElementById('status-display').style.backgroundColor = "#ffc107"; document.getElementById('status-display').style.color = "black";
+        } else {
+            document.getElementById('btn-resume').classList.add('hidden'); document.getElementById('btn-pause').classList.remove('hidden');
+            document.getElementById('status-display').style.color = "white"; updateDisplay(); 
+        }
+    };
+
+    window.addSurcharge = function() {
+        let input = prompt("請輸入要手動加收的金額 (輸入整數)：", "0");
+        let amount = parseInt(input, 10);
+        if(!isNaN(amount) && amount !== 0) {
+            manualSurcharge += amount;
+            document.getElementById('surcharge-display').innerText = `附加費: $${manualSurcharge}`;
+            updateDisplay();
+        }
+    };
+
+    window.predictFare = function() {
+        let destination = prompt("請輸入預計目的地：");
+        if(destination) {
+            let useHighway = confirm(`前往「${destination}」\n是否預計會行駛【高速公路】？\n(點擊確定為高速公路，取消為一般道路)`);
+            let estDist = Math.floor(Math.random() * 20) + 5; 
+            let estWaitMins = Math.floor(Math.random() * 15); 
+            let distCost = 0;
+            if(estDist > BASE_DISTANCE) {
+                let jumps = Math.floor((estDist - BASE_DISTANCE) / 0.25);
+                distCost = jumps * (useHighway ? HIGHWAY_PRICE : NORMAL_PRICE);
+            }
+            let waitCost = Math.floor(estWaitMins / 3) * WAIT_PRICE;
+            let finalEst = BASE_FARE + distCost + waitCost;
+            alert(`【自動預估車資】\n📍 目的地：${destination}\n📏 預估里程：${estDist} 公里\n🛣️ 規劃路線：${useHighway ? '高速公路' : '一般道路'}\n🚦 預估停等：${estWaitMins} 分鐘\n--------------------\n💰 預估總金額約為： $${finalEst} 元`);
+        }
+    };
+
+    function updateDisplay() {
+        if (!isTracking) return;
+        let totalFare = BASE_FARE + extraFare + manualSurcharge;
+        document.getElementById('fare').innerText = totalFare;
+        document.getElementById('distance').innerText = totalDistance.toFixed(3);
+        document.getElementById('time').innerText = totalWaitTime;
+        document.getElementById('speed').innerText = currentSpeed.toFixed(1);
+        
+        if (!isPaused) {
+            let statusElement = document.getElementById('status-display');
+            if (currentSpeed < 5.0) {
+                statusElement.innerText = '狀態：停等紅燈 (計時中)'; statusElement.style.backgroundColor = '#dc3545';
+            } else {
+                statusElement.innerText = '狀態：行駛中 (計距中)'; statusElement.style.backgroundColor = '#28a745';
+            }
+        }
+    }
+
+    function tick() {
+        if (!isTracking || isPaused) return; 
+        if (currentSpeed < 5.0) {
+            totalWaitTime += 1; waitBuffer += 1;
+            if (waitBuffer >= WAIT_LIMIT_SEC) { extraFare += WAIT_PRICE; waitBuffer -= WAIT_LIMIT_SEC; }
+        }
+        updateDisplay();
+    }
+
+    function processMovement(moveDist) {
+        if (isPaused) return; 
+        totalDistance += moveDist;
+        if (freeDistanceLeft > 0) {
+            if (moveDist <= freeDistanceLeft) { freeDistanceLeft -= moveDist; return; } 
+            else { let chargeableDist = moveDist - freeDistanceLeft; freeDistanceLeft = 0; distBuffer += chargeableDist; }
+        } else { distBuffer += moveDist; }
+        while (distBuffer >= 0.25) { distBuffer -= 0.25; extraFare += (currentMode === 'HIGHWAY') ? HIGHWAY_PRICE : NORMAL_PRICE; }
+    }
+
+    function getDistanceInKm(lat1, lon1, lat2, lon2) {
+        const R = 6371; const dLat = (lat2 - lat1) * Math.PI / 180; const dLon = (lon2 - lon1) * Math.PI / 180;
+        const a = Math.sin(dLat/2) * Math.sin(dLat/2) + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon/2) * Math.sin(dLon/2);
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    }
+
+    document.getElementById('btn-start').addEventListener('click', async () => {
+        totalDistance = 0.0; totalWaitTime = 0; currentSpeed = 0.0; freeDistanceLeft = BASE_DISTANCE; distBuffer = 0.0; waitBuffer = 0;
+        extraFare = 0; manualSurcharge = 0; isPaused = false; setMode('NORMAL'); lastLat = null; lastLon = null; isTracking = true;
+        
+        document.getElementById('pre-trip-controls').classList.add('hidden');
+        document.getElementById('in-trip-controls').classList.remove('hidden');
+        document.getElementById('surcharge-display').innerText = `附加費: $0`;
+        document.getElementById('btn-close-meter').disabled = true; document.getElementById('btn-guest-leave').disabled = true;
+        
+        await requestWakeLock();
+
+        if (navigator.geolocation) {
+            watchId = navigator.geolocation.watchPosition((position) => {
+                let lat = position.coords.latitude, lon = position.coords.longitude, accuracy = position.coords.accuracy;
+                currentSpeed = (position.coords.speed || 0) * 3.6; 
+                if (accuracy <= 30) {
+                    if (lastLat !== null && lastLon !== null) { let moveDist = getDistanceInKm(lastLat, lastLon, lat, lon); if (moveDist > 0.005) processMovement(moveDist); }
+                    lastLat = lat; lastLon = lon;
+                }
+                updateDisplay();
+            }, (error) => console.error(error), { enableHighAccuracy: true });
+        }
+        timerId = setInterval(tick, 1000); updateDisplay();
+    });
+
+    document.getElementById('btn-stop').addEventListener('click', async () => {
+        isTracking = false;
+        if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+        if (timerId !== null) clearInterval(timerId);
+        if (wakeLock !== null) { wakeLock.release(); wakeLock = null; } 
+        
+        let finalFare = parseInt(document.getElementById('fare').innerText);
+        alert(`【收據明細】\n--------------------\n總里程: ${totalDistance.toFixed(3)} km\n停等時間: ${totalWaitTime} 秒\n附加費用: $${manualSurcharge}\n--------------------\n應收總金額: $${finalFare} 元`);
+        
+        if (!isGuestMode && currentUserAccount) {
+            document.getElementById('gps-log').innerText = "上傳紀錄中...";
+            try {
+                await addDoc(collection(db, "trips"), {
+                    account: currentUserAccount, fare: finalFare, distance: totalDistance, waitTime: totalWaitTime, timestamp: Date.now()
+                });
+                loadDashboardData(); // ★ 結帳存檔後，立刻更新儀表板資料！
+            } catch (error) { console.error(error); alert("雲端儲存失敗"); }
+        }
+        
+        document.getElementById('pre-trip-controls').classList.remove('hidden');
+        document.getElementById('in-trip-controls').classList.add('hidden');
+        document.getElementById('status-display').innerText = "目前狀態：空車"; document.getElementById('status-display').style.backgroundColor = '#444';
+        document.getElementById('gps-log').innerText = "準備就緒..."; document.getElementById('fare').innerText = "70";
+        document.getElementById('btn-close-meter').disabled = false; document.getElementById('btn-guest-leave').disabled = false;
+    });
+</script>
+
+</body>
+</html>
